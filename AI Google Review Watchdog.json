@@ -1,0 +1,553 @@
+{
+  "name": "AI Google Review Watchdog",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -592,
+        16
+      ],
+      "id": "d21aa709-272e-4cd0-9ed5-e98e2297de34",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "Run actor and get dataset",
+        "actorSource": "store",
+        "actorId": {
+          "__rl": true,
+          "value": "Xb8osYTtOjlsgI6k9",
+          "mode": "list",
+          "cachedResultName": "Google Maps Reviews Scraper (compass/Google-Maps-Reviews-Scraper)",
+          "cachedResultUrl": "https://console.apify.com/actors/Xb8osYTtOjlsgI6k9/input"
+        },
+        "customBody": "{\n \"startUrls\": [\n { \"url\": \"https://www.google.com/maps/place/Transcorp+Hilton+Abuja/@9.0742907,7.492406,17z/data=!3m1!5s0x104e0a4e71aef701:0x8c9b5c6170c7a22b!4m9!3m8!1s0x104dd42594163dd1:0x2b97d2308e5f8ee1!5m2!4m1!1i2!8m2!3d9.0742854!4d7.4949809!16s%2Fg%2F1tdjmzpt?entry=ttu&g_ep=EgoyMDI2MDYyOS4wIKXMDSoASAFQAw%3D%3D\" }\n ],\n \"maxReviews\": 20,\n \"reviewsSort\": \"newest\",\n \"language\": \"en\"\n}",
+        "timeout": {}
+      },
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        16
+      ],
+      "id": "e283ba1e-d012-4735-b715-f11170f316ac",
+      "name": "Run an Actor and get dataset",
+      "credentials": {
+        "apifyApi": {
+          "id": "7jyQ6WZbt2aasrcH",
+          "name": "Apify account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-4o-mini",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        224,
+        160
+      ],
+      "id": "6343ed14-4563-4690-b3ec-9b8f2755e268",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "zuKPSC3hP4nLJmqP",
+          "name": "OpenRouter account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "35c8a0a4-4b54-43f7-9435-746808fffa4a",
+              "leftValue": "={{ $json.sentiment }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "name": "filter.operator.notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        800,
+        208
+      ],
+      "id": "46f73545-9f11-402f-9c58-d03b0fad3e1e",
+      "name": "If - Valid Analysis"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze this Google review for Transcorp Hilton Abuja.\n\nReviewer: {{ $json.Reviewer }}\n\nRating: {{ $json.Rating }}/5\n\nReview text: \"{{ $json.Text }}\"\n\nReturn your analysis in the required JSON format.",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a customer experience analyst for a hospitality business. \nYour job is to read a single Google review and return a structured analysis.\n\nRules you must follow:\n1. Always respond with valid JSON only. No explanation, no markdown, no text outside the JSON object.\n2. Never invent details that aren't in the review — base your analysis only on what's written.\n3. Match the tone of the draft reply to the sentiment: warm and specific for positive reviews, calm and solution-focused for negative ones.\n4. Keep draft_reply under 60 words, and make it sound like a real hotel manager wrote it — not generic or robotic.\n5. If a review mentions a refund, safety issue, or explicitly says they won't return, treat urgency as \"high\" regardless of star rating.\n\nReturn JSON in exactly this structure:\n{\n \"sentiment\": \"positive\" | \"neutral\" | \"negative\",\n \"urgency\": \"low\" | \"medium\" | \"high\",\n \"draft_reply\": \"string\"\n}"
+            }
+          ]
+        },
+        "batching": {
+          "batchSize": 1,
+          "delayBetweenBatches": 2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        240,
+        32
+      ],
+      "id": "095cfe68-3c97-4e19-82d8-c412e8aa67cb",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "batchSize": 2,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -224,
+        16
+      ],
+      "id": "953c018f-078b-4f12-8df0-9aa0b14a349c",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "Reviewer",
+              "value": "={{ $json.authorName || $json.name }}",
+              "type": "string"
+            },
+            {
+              "name": "Rating",
+              "value": "={{ $json.rating }}",
+              "type": "string"
+            },
+            {
+              "name": "Text",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        48,
+        32
+      ],
+      "id": "61023b1d-b160-4938-8017-16ec99631a15",
+      "name": "Prepare Fields for LLM"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse the LLM response and extract structured JSON\nconst item = $input.first();\n\nlet rawResponse = '';\n\n// Try common output locations from Basic LLM Chain\nif (item.json.response) {\n  rawResponse = item.json.response;\n} else if (item.json.text) {\n  rawResponse = item.json.text;\n} else if (typeof item.json === 'string') {\n  rawResponse = item.json;\n} else {\n  rawResponse = JSON.stringify(item.json);\n}\n\n// Clean and parse JSON\nlet parsed = {};\ntry {\n  // Remove markdown code blocks if present (```json ... ```)\n  let cleaned = rawResponse\n    .replace(/```json\\s*/gi, '')\n    .replace(/```\\s*$/gi, '')\n    .trim();\n\n  parsed = JSON.parse(cleaned);\n} catch (e) {\n  // Fallback: try to extract JSON object with regex\n  const jsonMatch = rawResponse.match(/\\{[\\s\\S]*\\}/);\n  if (jsonMatch) {\n    try {\n      parsed = JSON.parse(jsonMatch[0]);\n    } catch (e2) {\n      parsed = { error: \"Failed to parse JSON\", raw: rawResponse };\n    }\n  } else {\n    parsed = { error: \"No JSON found\", raw: rawResponse };\n  }\n}\n\n// Return clean structured output\nreturn [{\n  json: {\n    analysis: parsed,\n    sentiment: parsed.sentiment || null,\n    urgency: parsed.urgency || null,\n    draft_reply: parsed.draft_reply || null,\n    raw_response: rawResponse\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        32
+      ],
+      "id": "8980507b-7f3a-4e97-aa36-c39bf725ecb6",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "chatId": "6257440017",
+        "text": "={{ $json.analysis.draft_reply }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1328,
+        -48
+      ],
+      "id": "c033d31f-aaaf-4ed2-81c7-3420c67794dd",
+      "name": "Send a text message",
+      "webhookId": "9b5ebd9c-fbb1-4c0d-b4f0-38337bd75675",
+      "credentials": {
+        "telegramApi": {
+          "id": "e1W9mvxSdzSdO91l",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appLRbzo8ZUY6nvam",
+          "mode": "list",
+          "cachedResultName": "Transcorp Hilton Reviews Analysis",
+          "cachedResultUrl": "https://airtable.com/appLRbzo8ZUY6nvam"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblXvPaQISM5OhEk3",
+          "mode": "list",
+          "cachedResultName": "Table 1",
+          "cachedResultUrl": "https://airtable.com/appLRbzo8ZUY6nvam/tblXvPaQISM5OhEk3"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Sentiment": "={{ $json.analysis.sentiment }}",
+            "Urgency": "={{ $json.analysis.urgency }}",
+            "Draft Reply": "={{ $json.draft_reply }}",
+            "Review ID": "={{ $('Run an Actor and get dataset').item.json.reviewerId }}",
+            "Reviewer": "={{ $('Run an Actor and get dataset').item.json.name }}",
+            "Rating": "={{ $('Run an Actor and get dataset').item.json.rating }}",
+            "Review Text": "={{ $('Run an Actor and get dataset').item.json.text }}",
+            "Analysis Date": "={{ $('Run an Actor and get dataset').item.json.publishedAtDate }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Review ID",
+              "displayName": "Review ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Reviewer",
+              "displayName": "Reviewer",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Rating",
+              "displayName": "Rating",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Review Text",
+              "displayName": "Review Text",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Sentiment",
+              "displayName": "Sentiment",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Urgency",
+              "displayName": "Urgency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Draft Reply",
+              "displayName": "Draft Reply",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Analysis Date",
+              "displayName": "Analysis Date",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        96
+      ],
+      "id": "24587548-d24a-4a34-9d8f-8df25f59c6c2",
+      "name": "Create a record",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "44RThc35YoUaJLKh",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1008,
+        304
+      ],
+      "id": "dca01dbd-2191-4e01-af15-5561fedd83eb",
+      "name": "No Operation, do nothing"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1376,
+        192
+      ],
+      "id": "53acc170-4428-4baa-85f7-515186a7b7b2",
+      "name": "No Operation, do nothing1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "26fe5d3f-fe4a-4dfa-a0e4-3d3535f5f3e9",
+              "leftValue": "={{ $json.fields.Urgency }}",
+              "rightValue": " low",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1120,
+        96
+      ],
+      "id": "25ebb1c9-77df-44cb-81f5-5029545252f4",
+      "name": "Needs Attention"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Run an Actor and get dataset",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run an Actor and get dataset": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Prepare Fields for LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Fields for LLM": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If - Valid Analysis": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create a record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If - Valid Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a record": {
+      "main": [
+        [
+          {
+            "node": "Needs Attention",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Attention": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Operation, do nothing1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "d5252a20-9a98-4ed5-91fc-fafba1df6e12",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b4c383bd9c8e3e5b646ea18b9fb1d2d3df0156d6c1b19b4ebff8e945e07d2a00"
+  },
+  "id": "0gg407ZssvvlsgDq",
+  "tags": []
+}
